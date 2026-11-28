@@ -4525,6 +4525,30 @@
       white-space: nowrap;
     }
 
+    /* Δ%break: hiện ngay khi rê, chỉ còn con số. */
+    .tl-dbr-tip {
+      position: fixed;
+      z-index: 40000;
+      pointer-events: none;
+      padding: 1px 6px 2px;
+      border-radius: 999px;
+      font: 800 11px/1.35 ui-monospace, "Cascadia Mono", Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .01em;
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, .28);
+      transform: translateY(-50%);
+    }
+
+    .tl-dbr-tip[hidden] {
+      display: none !important;
+    }
+
+    .tl-dbr-tip.is-up { background: #15803d; }
+    .tl-dbr-tip.is-down { background: #dc2626; }
+    .tl-dbr-tip.is-flat { background: #334155; }
+    .tl-dbr-tip.is-none { background: #64748b; }
+
     /* Mũi tên: absolute giữa khe column-gap (3px) của %break ↔ Δi — không chiếm chỗ. */
     .modal .th-tl-row .tl-wtrend {
       position: absolute;
@@ -12875,6 +12899,21 @@
        * th,%break ∈ [0;1]: d = (th/100)(pct/100) − prev → ≥0 up, <0 down.
        * @param {{trend:'up'|'down', prevTh:number, prevPct:number, th:number, pct:number, dPoint?:number}|null} info
        */
+      /** Chỉ con số Δ%break so với mốc liền trước — tooltip hiện ngay, không title. */
+      function tlRateDeltaAttrs(curr, prev) {
+        if (curr == null || !Number.isFinite(Number(curr))) return '';
+        let label = '—';
+        let dir = 'none';
+        if (prev != null && Number.isFinite(Number(prev))) {
+          const d = Math.round((Number(curr) - Number(prev)) * 10) / 10;
+          const mag = Math.abs(d).toFixed(1) + '%';
+          if (d > 0) { label = '+' + mag; dir = 'up'; }
+          else if (d < 0) { label = '−' + mag; dir = 'down'; }
+          else { label = mag; dir = 'flat'; }
+        }
+        return ' data-dbr="' + escapeAttr(label) + '" data-dbr-dir="' + dir + '"';
+      }
+
       function formatTlWeightTrendHtml(info) {
         const trend = info && (info.trend === 'up' || info.trend === 'down') ? info.trend : '';
         if (!trend) {
@@ -13115,6 +13154,7 @@
          * Mũi tên th×%break: cùng chuỗi nhãn i1… — so th·%break với mốc Δ liền trước. */
         let prevLblPct = null;
         let prevLblTh = null;
+        let prevRowPct = null;
         let lblSeen = 0;
         for (let i = 0; i < milestones.length; i++) {
           const m = milestones[i];
@@ -13192,11 +13232,13 @@
             prevLblPct = pctNow;
             if (thNow != null) prevLblTh = thNow;
           }
+          const rateAttrs = tlRateDeltaAttrs(pctNow, prevRowPct);
+          if (pctNow != null) prevRowPct = pctNow;
           html += '<div class="th-tl-row" data-tl-t="' + m.t + '" data-tl-label="' + escapeAttr(tlLbl) + '"'
             + (tlLbl ? ' data-tl-i="' + escapeAttr(tlLbl) + '"' : '') + '>'
             + '<span class="tl-tr">'
             + '<span class="tl-t">' + m.t + '%</span>'
-            + '<span class="tl-rate" title="%break tại threshold này">' + rateTxt + '</span>'
+            + '<span class="tl-rate"' + rateAttrs + '>' + rateTxt + '</span>'
             + formatTlWeightTrendHtml(wTrendInfo)
             + '</span>'
             + '<span class="tl-pool">'
@@ -23343,7 +23385,7 @@
             + '</div>'
             + '<div class="th-tl-row">'
             + '<span class="tl-tr"><span class="tl-t">' + (r.t != null ? r.t : '—') + '%</span>'
-            + '<span class="tl-rate" title="%break tại threshold này">' + symPct1 + '%</span></span>'
+            + '<span class="tl-rate"' + tlRateDeltaAttrs(r.pct, r.prevPct) + '>' + symPct1 + '%</span></span>'
             + '<span class="tl-pool">' + symTrendHtml + '</span>'
             + tDseqChipHtml(r)
             + '</div>'
@@ -23387,7 +23429,7 @@
           + '</div>'
           + '<div class="th-tl-row">'
           + '<span class="tl-tr"><span class="tl-t">' + (r.t != null ? r.t : '—') + '%</span>'
-          + '<span class="tl-rate" title="%break tại threshold này">' + pct1 + '%</span></span>'
+          + '<span class="tl-rate"' + tlRateDeltaAttrs(r.pct, r.prevPct) + '>' + pct1 + '%</span></span>'
           + '<span class="tl-pool">' + trendHtml + '</span>'
           + tDseqChipHtml(r)
           + '</div>'
@@ -29812,6 +29854,44 @@
         }
         hideDeltaTip();
       });
+
+      const tlDbrTip = document.createElement('div');
+      tlDbrTip.className = 'tl-dbr-tip';
+      tlDbrTip.hidden = true;
+      document.body.appendChild(tlDbrTip);
+      function hideTlDbrTip() { tlDbrTip.hidden = true; }
+      function showTlDbrTip(el) {
+        const text = el.getAttribute('data-dbr') || '';
+        if (!text) { hideTlDbrTip(); return; }
+        tlDbrTip.textContent = text;
+        tlDbrTip.classList.remove('is-up', 'is-down', 'is-flat', 'is-none');
+        tlDbrTip.classList.add('is-' + (el.getAttribute('data-dbr-dir') || 'none'));
+        tlDbrTip.hidden = false;
+        const r = el.getBoundingClientRect();
+        const w = tlDbrTip.offsetWidth || 48;
+        let left = r.right + 8;
+        if (left + w > window.innerWidth - 4) left = Math.max(4, r.left - w - 8);
+        tlDbrTip.style.left = left + 'px';
+        tlDbrTip.style.top = (r.top + r.height / 2) + 'px';
+      }
+      document.addEventListener('mouseover', (e) => {
+        const el = e.target && e.target.closest
+          ? e.target.closest('.tl-rate[data-dbr]')
+          : null;
+        if (!el) return;
+        showTlDbrTip(el);
+      });
+      document.addEventListener('mouseout', (e) => {
+        const el = e.target && e.target.closest
+          ? e.target.closest('.tl-rate[data-dbr]')
+          : null;
+        if (!el) return;
+        const to = e.relatedTarget;
+        if (to && el.contains(to)) return;
+        if (to && typeof to.closest === 'function' && to.closest('.tl-rate[data-dbr]')) return;
+        hideTlDbrTip();
+      });
+      window.addEventListener('scroll', hideTlDbrTip, true);
 
       if (modalTimeline) {
         modalTimeline.addEventListener('mouseover', (e) => {
@@ -38008,7 +38088,7 @@
           + (tlLbl ? ' data-tl-i="' + escapeAttr(tlLbl) + '"' : '') + '>'
           + '<span class="tl-tr">'
           + '<span class="tl-t">' + m.t + '%</span>'
-          + '<span class="tl-rate" title="%break tại threshold này">' + rateTxt + '</span>'
+          + '<span class="tl-rate"' + tlRateDeltaAttrs(m.violPct, null) + '>' + rateTxt + '</span>'
           + '</span>'
           + '<span class="tl-pool">'
           + formatTimelinePoolHtml(
