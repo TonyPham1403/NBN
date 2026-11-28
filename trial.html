@@ -13431,8 +13431,8 @@
         try {
           row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         } catch (e) { /* ignore */ }
-        /* Symmetry: 1 tip pin / lần apply — paste trùng hủy tip+raf cũ. */
-        if (pending.fromT && (pending.symmetry || pending.symLbl)) {
+        /* Paste/apply row T: 1 tip Δ tại mốc timeline của hàng — symmetry và lọc khác. */
+        if (pending.fromT) {
           scheduleSymAutoDeltaTip(row);
         }
         return true;
