@@ -3961,7 +3961,7 @@
       box-shadow: 0 0 0 1px #b91c1c;
     }
 
-    /* Chuột phải copy row T → viền vàng giữ đến khi copy/dbclick row khác. */
+    /* Chuột phải copy row T → nền vàng giữ cho mọi hàng đã từng copy. */
     .t-result.is-copied {
       outline: 2px solid #eab308;
       outline-offset: 1px;
@@ -21714,11 +21714,11 @@
       let tCapNoteShown = false;
       /** data-t-idx hàng kết quả đang áp (nền xanh giữ đến khi click hàng khác / job mới). */
       let tAppliedIdx = -1;
-      /** data-t-idx hàng vừa chuột phải copy — viền vàng đến khi copy/dbclick row khác. */
-      let tCopiedIdx = -1;
+      /** data-t-idx các hàng đã chuột phải copy — nền vàng giữ đến job lọc mới. */
+      const tCopiedIdxs = new Set();
 
       function clearTCopiedMark() {
-        tCopiedIdx = -1;
+        tCopiedIdxs.clear();
         if (!tResultsEl) return;
         tResultsEl.querySelectorAll('.t-result.is-copied').forEach((el) => {
           el.classList.remove('is-copied');
@@ -21732,17 +21732,7 @@
       function markTCopiedRow(idx, rowEl) {
         const n = Number(idx);
         if (!Number.isFinite(n) || n < 0) return;
-        if (tResultsEl) {
-          tResultsEl.querySelectorAll('.t-result.is-copied').forEach((el) => {
-            if (el === rowEl) return;
-            el.classList.remove('is-copied');
-            if (el._tCopyFlash) {
-              clearTimeout(el._tCopyFlash);
-              el._tCopyFlash = 0;
-            }
-          });
-        }
-        tCopiedIdx = n;
+        tCopiedIdxs.add(n);
         if (rowEl) {
           if (rowEl._tCopyFlash) {
             clearTimeout(rowEl._tCopyFlash);
@@ -23332,7 +23322,7 @@
           if (!isSym) {
             return '<div class="t-result'
               + (idx === tAppliedIdx ? ' is-applied' : '')
-              + (idx === tCopiedIdx ? ' is-copied' : '')
+              + (tCopiedIdxs.has(idx) ? ' is-copied' : '')
               + '" data-t-idx="' + idx + '" data-t-csv="' + escapeAttr(csvAbc) + '" data-t-combo-only="1"'
               + ' title="Click: áp tail/wtail/wfreq · Chuột phải: copy ' + escapeAttr(csvAbc)
               + ' · hàng combo (' + fam + '), không gắn mốc timeline">'
@@ -23352,7 +23342,7 @@
           const symDBr = Number.isFinite(r.dBreak) ? r.dBreak.toFixed(1) + '%' : '—';
           return '<div class="t-result'
             + (idx === tAppliedIdx ? ' is-applied' : '')
-            + (idx === tCopiedIdx ? ' is-copied' : '')
+            + (tCopiedIdxs.has(idx) ? ' is-copied' : '')
             + '" data-t-idx="' + idx + '" data-t-csv="' + escapeAttr(csvAbc) + '" data-t-combo-only="1"'
             + ' title="Click: áp · Chuột phải: copy ' + escapeAttr(csvAbc)
             + ' · Symmetry |Δi|max'
@@ -23401,10 +23391,10 @@
         const dBr = Number.isFinite(r.dBreak) ? r.dBreak.toFixed(1) + '%' : '—';
         return '<div class="t-result'
           + (idx === tAppliedIdx ? ' is-applied' : '')
-          + (idx === tCopiedIdx ? ' is-copied' : '')
+          + (tCopiedIdxs.has(idx) ? ' is-copied' : '')
           + '" data-t-idx="' + idx + '" data-t-csv="' + escapeAttr(csvAbc) + '"'
           + ' title="Click: áp · Chuột phải: copy ' + escapeAttr(csvAbc)
-          + ' (kèm chiều+ix · paste header → tab cùng chiều tô timeline · viền vàng đến copy/dbclick row khác)'
+          + ' (kèm chiều+ix · paste header → tab cùng chiều tô timeline · nền vàng giữ cho mọi hàng đã chuột phải)'
           + ' · % ngưỡng: ≤ chỉ nâng khi row>header · ≥ chỉ hạ khi row<header">'
           + '<div class="t-result-head">'
           + comboHtml + ' · '
@@ -27156,15 +27146,7 @@
           tAppliedIdx = idx;
           row.classList.add('is-applied');
         });
-        /* Dbclick row khác → bỏ viền vàng copy (cùng row thì giữ). */
-        tResultsEl.addEventListener('dblclick', (e) => {
-          const row = e.target && e.target.closest ? e.target.closest('[data-t-idx]') : null;
-          if (!row || !tResultsEl.contains(row)) return;
-          const idx = Number(row.getAttribute('data-t-idx')) | 0;
-          if (!(tCopiedIdx >= 0) || idx === tCopiedIdx) return;
-          clearTCopiedMark();
-        });
-        /* Chuột phải row → copy a,b,c|id|op|t|ix + viền vàng bền. */
+        /* Chuột phải row → copy a,b,c|id|op|t|ix + nền vàng giữ cho mọi hàng đã copy. */
         tResultsEl.addEventListener('contextmenu', (e) => {
           const row = e.target && e.target.closest ? e.target.closest('.t-result[data-t-csv]') : null;
           if (!row || !tResultsEl.contains(row)) return;
